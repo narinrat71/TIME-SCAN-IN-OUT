@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบลงเวลาเข้า-ออกงาน (Scan)</title>
+  <script src="https://unpkg.com" type="text/javascript"></script>
+  <style>
+    body { font-family: sans-serif; padding: 20px; max-width: 500px; margin: auto; text-align: center; background: #f4f7f6; }
+    .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+    input { width: 90%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; }
+    #reader { width: 100%; margin: 15px 0; border-radius: 8px; overflow: hidden; }
+    .btn { background: #0066cc; color: white; border: none; padding: 12px 20px; font-size: 16px; border-radius: 8px; cursor: pointer; width: 100%; }
+    .btn:disabled { background: #999; }
+    #status-msg { margin-top: 15px; font-weight: bold; color: #333; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h2>ลงเวลาปฏิบัติงาน</h2>
+  
+  <input type="text" id="employee" placeholder="กรอกชื่อ หรือ รหัสพนักงาน" required>
+  
+  <button class="btn" id="start-btn" onclick="startScanner()">เปิดกล้องสแกน Barcode จุดลงเวลา</button>
+  
+  <div id="reader"></div>
+  <div id="status-msg">กรุณากรอกชื่อพนักงาน แล้วกดปุ่มเปิดกล้อง</div>
+</div>
+
+<script>
+  // ⚠️ นำ URL จาก Google Apps Script มาวางที่นี่
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzhl-Txa6YwGg28VcEodnsIG0aglm7jZBv43s9c6hX7NkQMVlDg5IhfgjpUymWihDOK/exec";
+  
+  let html5QrcodeScanner;
+  let isProcessing = false;
+
+  // โหลดชื่อพนักงานเดิมที่เคยกรอกไว้ (จะได้ไม่ต้องพิมพ์ใหม่ทุกวัน)
+  window.onload = () => {
+    const savedName = localStorage.getItem("emp_name");
+    if (savedName) document.getElementById("employee").value = savedName;
+  };
+
+  function startScanner() {
+    const emp = document.getElementById("employee").value.trim();
+    if (!emp) {
+      alert("กรุณากรอกชื่อหรือรหัสพนักงานก่อนสแกนครับ");
+      return;
+    }
+    localStorage.setItem("emp_name", emp);
+    document.getElementById("start-btn").style.display = "none";
+    document.getElementById("status-msg").innerText = "ส่องกล้องไปที่ Barcode ประจำสถานี...";
+
+    html5QrcodeScanner = new Html5Qrcode("reader");
+    html5QrcodeScanner.start(
+      { facingMode: "environment" }, // ใช้กล้องหลัง
+      { fps: 10, qrbox: { width: 250, height: 150 } },
+      onScanSuccess
+    ).catch(err => {
+      document.getElementById("status-msg").innerText = "ไม่สามารถเปิดกล้องได้: " + err;
+    });
+  }
+
+  function onScanSuccess(decodedText) {
+    if (isProcessing) return;
+    isProcessing = true;
+    html5QrcodeScanner.stop();
+
+    document.getElementById("status-msg").innerText = "กำลังดึงพิกัด GPS และบันทึกข้อมูล...";
+
+    // แยกค่าจาก Barcode (รูปแบบ: ชื่อสถานี|สถานะ เช่น สถานีA|เข้างาน)
+    let parts = decodedText.split("|");
+    let station = parts[0] || decodedText;
+    let status = parts[1] || "สแกนจุดตรวจ";
+
+    // ดึงพิกัด GPS แนบไปด้วย
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => sendData(station, status, `${pos.coords.latitude},${pos.coords.longitude}`),
+        () => sendData(station, status, "ไม่พบพิกัด GPS")
+      );
+    } else {
+      sendData(station, status, "อุปกรณ์ไม่รองรับ GPS");
+    }
+  }
+
+  function sendData(station, status, gps) {
+    const emp = document.getElementById("employee").value.trim();
+    const payload = { employee: emp, station: station, status: status, gps: gps };
+
+    fetch(SCRIPT_URL, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    })
+    .then(res => res.json())
+    .then(data => {
+      document.getElementById("status-msg").innerHTML = 
+        `<span style="color:green;">✅ บันทึกสำเร็จ!<br>สถานี: ${station} (${status})</span>`;
+      document.getElementById("start-btn").style.display = "block";
+      document.getElementById("start-btn").innerText = "สแกนอีกครั้ง";
+      isProcessing = false;
+    })
+    .catch(err => {
+      document.getElementById("status-msg").innerHTML = 
+        `<span style="color:red;">❌ เกิดข้อผิดพลาดในการส่งข้อมูล</span>`;
+      document.getElementById("start-btn").style.display = "block";
+      isProcessing = false;
+    });
+  }
+</script>
+
+</body>
+</html>
