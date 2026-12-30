@@ -7,11 +7,11 @@
   <style>
     body { font-family: sans-serif; padding: 20px; max-width: 500px; margin: auto; text-align: center; background: #f4f7f6; }
     .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
-    input { width: 90%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; }
+    input, select { width: 95%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; background: white; box-sizing: border-box; }
     .video-box { position: relative; width: 100%; margin: 15px 0; border-radius: 8px; overflow: hidden; background: #000; display: none; }
     video { width: 100%; display: block; }
     .scan-line { position: absolute; top: 50%; left: 10%; width: 80%; height: 2px; background: red; box-shadow: 0 0 8px red; }
-    .btn { background: #0066cc; color: white; border: none; padding: 12px 20px; font-size: 16px; border-radius: 8px; cursor: pointer; width: 100%; margin-top: 10px; }
+    .btn { background: #0066cc; color: white; border: none; padding: 12px 20px; font-size: 16px; border-radius: 8px; cursor: pointer; width: 95%; margin-top: 10px; }
     #status-msg { margin-top: 15px; font-weight: bold; color: #333; line-height: 1.5; }
   </style>
 </head>
@@ -21,6 +21,12 @@
   <h2>ลงเวลาปฏิบัติงาน</h2>
   
   <input type="text" id="employee" placeholder="กรอกชื่อ หรือ รหัสพนักงาน" required>
+
+  <!-- เพิ่ม Dropdown เลือก ลงเวลาเข้า / ลงเวลาออก -->
+  <select id="work-status">
+    <option value="ลงเวลาเข้า">🟢 ลงเวลาเข้า</option>
+    <option value="ลงเวลาออก">🔴 ลงเวลาออก</option>
+  </select>
   
   <button class="btn" id="start-btn" onclick="startScanner()">เปิดกล้องสแกน Barcode จุดลงเวลา</button>
   
@@ -29,7 +35,7 @@
     <div class="scan-line"></div>
   </div>
   
-  <div id="status-msg">กรุณากรอกชื่อพนักงาน แล้วกดปุ่มเปิดกล้อง</div>
+  <div id="status-msg">กรุณากรอกชื่อ เลือกสถานะ แล้วกดปุ่มเปิดกล้อง</div>
 </div>
 
 <script>
@@ -69,7 +75,7 @@
       const video = document.getElementById("video");
       video.srcObject = stream;
       document.getElementById("video-box").style.display = "block";
-      document.getElementById("status-msg").innerText = "ส่องเส้นสีแดงไปที่ Barcode หรือ QR Code ประจำสถานี...";
+      document.getElementById("status-msg").innerText = "ส่องเส้นสีแดงไปที่ Barcode ประจำสถานี...";
       
       scanning = true;
       detectBarcode(video);
@@ -113,9 +119,9 @@
   function handleScanResult(decodedText) {
     document.getElementById("status-msg").innerText = "กำลังดึงพิกัด GPS และบันทึกข้อมูล...";
 
-    let parts = decodedText.split("|");
-    let station = parts[0] || decodedText;
-    let status = parts[1] || "สแกนจุดตรวจ";
+    // ดึงค่าชื่อสถานีจากบาร์โค้ด และดึงสถานะจากเมนู Dropdown
+    let station = decodedText.split("|")[0] || decodedText;
+    let status = document.getElementById("work-status").value;
 
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -128,7 +134,7 @@
     }
   }
 
-   function sendData(station, status, gps) {
+  function sendData(station, status, gps) {
     const emp = document.getElementById("employee").value.trim();
     const payload = { employee: emp, station: station, status: status, gps: gps };
 
@@ -142,7 +148,7 @@
     })
     .then(() => {
       document.getElementById("status-msg").innerHTML = 
-        `<span style="color:green;">✅ บันทึกสำเร็จ!<br>สถานี: ${station} (${status})</span>`;
+        `<span style="color:green;">✅ บันทึกสำเร็จ!<br>สถานี: ${station}<br>สถานะ: ${status}</span>`;
       document.getElementById("start-btn").style.display = "block";
       document.getElementById("start-btn").innerText = "สแกนอีกครั้ง";
     })
@@ -152,7 +158,6 @@
       document.getElementById("start-btn").style.display = "block";
     });
   }
-
 </script>
 
 </body>
