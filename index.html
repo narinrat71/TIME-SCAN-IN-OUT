@@ -128,16 +128,19 @@
     }
   }
 
-  function sendData(station, status, gps) {
+   function sendData(station, status, gps) {
     const emp = document.getElementById("employee").value.trim();
     const payload = { employee: emp, station: station, status: status, gps: gps };
 
     fetch(SCRIPT_URL, {
       method: "POST",
+      mode: "no-cors",
+      headers: {
+        "Content-Type": "text/plain;charset=utf-8"
+      },
       body: JSON.stringify(payload)
     })
-    .then(res => res.json())
-    .then(data => {
+    .then(() => {
       document.getElementById("status-msg").innerHTML = 
         `<span style="color:green;">✅ บันทึกสำเร็จ!<br>สถานี: ${station} (${status})</span>`;
       document.getElementById("start-btn").style.display = "block";
@@ -145,10 +148,11 @@
     })
     .catch(err => {
       document.getElementById("status-msg").innerHTML = 
-        `<span style="color:red;">❌ บันทึกไม่สำเร็จ กรุณาตรวจสอบลิงก์ SCRIPT_URL</span>`;
+        `<span style="color:red;">❌ บันทึกไม่สำเร็จ: ${err.message}</span>`;
       document.getElementById("start-btn").style.display = "block";
     });
   }
+
 </script>
 
 </body>
