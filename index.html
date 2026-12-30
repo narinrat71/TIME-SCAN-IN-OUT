@@ -1,11 +1,10 @@
-<!DOCTYPE html>
 <html lang="th">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ระบบลงเวลาเข้า-ออกงาน (Scan)</title>
-  <!-- แก้ไขลิงก์ไลบรารีสแกนบาร์โค้ดให้สมบูรณ์ -->
-  <script src="https://unpkg.com" type="text/javascript"></script>
+  <!-- ใช้ลิงก์ไฟล์สแกนบาร์โค้ดตัวเต็มจาก cdnjs -->
+  <script src="https://cloudflare.com"></script>
   <style>
     body { font-family: sans-serif; padding: 20px; max-width: 500px; margin: auto; text-align: center; background: #f4f7f6; }
     .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
@@ -48,7 +47,6 @@
       return;
     }
     
-    // ตรวจสอบว่าโหลดไลบรารีสำเร็จหรือไม่
     if (typeof Html5Qrcode === "undefined") {
       document.getElementById("status-msg").innerHTML = 
         '<span style="color:red;">❌ โหลดระบบสแกนไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วรีเฟรชหน้าเว็บ</span>';
