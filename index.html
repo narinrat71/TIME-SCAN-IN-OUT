@@ -1,17 +1,17 @@
+<!DOCTYPE html>
 <html lang="th">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ระบบลงเวลาเข้า-ออกงาน (Scan)</title>
-  <!-- ใช้ลิงก์ไฟล์สแกนบาร์โค้ดตัวเต็มจาก cdnjs -->
-  <script src="https://cloudflare.com"></script>
   <style>
     body { font-family: sans-serif; padding: 20px; max-width: 500px; margin: auto; text-align: center; background: #f4f7f6; }
     .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
     input { width: 90%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; }
-    #reader { width: 100%; margin: 15px 0; border-radius: 8px; overflow: hidden; }
+    .video-box { position: relative; width: 100%; margin: 15px 0; border-radius: 8px; overflow: hidden; background: #000; display: none; }
+    video { width: 100%; display: block; }
+    .scan-line { position: absolute; top: 50%; left: 10%; width: 80%; height: 2px; background: red; box-shadow: 0 0 8px red; }
     .btn { background: #0066cc; color: white; border: none; padding: 12px 20px; font-size: 16px; border-radius: 8px; cursor: pointer; width: 100%; margin-top: 10px; }
-    .btn:disabled { background: #999; }
     #status-msg { margin-top: 15px; font-weight: bold; color: #333; line-height: 1.5; }
   </style>
 </head>
@@ -24,7 +24,11 @@
   
   <button class="btn" id="start-btn" onclick="startScanner()">เปิดกล้องสแกน Barcode จุดลงเวลา</button>
   
-  <div id="reader"></div>
+  <div class="video-box" id="video-box">
+    <video id="video" playsinline autoplay muted></video>
+    <div class="scan-line"></div>
+  </div>
+  
   <div id="status-msg">กรุณากรอกชื่อพนักงาน แล้วกดปุ่มเปิดกล้อง</div>
 </div>
 
@@ -32,52 +36,81 @@
   // ⚠️ นำ URL จาก Google Apps Script มาวางที่นี่
   const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzhl-Txa6YwGg28VcEodnsIG0aglm7jZBv43s9c6hX7NkQMVlDg5IhfgjpUymWihDOK/exec";
   
-  let html5QrcodeScanner;
-  let isProcessing = false;
+  let stream = null;
+  let scanning = false;
 
   window.onload = () => {
     const savedName = localStorage.getItem("emp_name");
     if (savedName) document.getElementById("employee").value = savedName;
   };
 
-  function startScanner() {
+  async function startScanner() {
     const emp = document.getElementById("employee").value.trim();
     if (!emp) {
       alert("กรุณากรอกชื่อหรือรหัสพนักงานก่อนสแกนครับ");
       return;
     }
-    
-    if (typeof Html5Qrcode === "undefined") {
+
+    if (!("BarcodeDetector" in window)) {
       document.getElementById("status-msg").innerHTML = 
-        '<span style="color:red;">❌ โหลดระบบสแกนไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วรีเฟรชหน้าเว็บ</span>';
+        '<span style="color:red;">❌ เบราว์เซอร์นี้ไม่รองรับตัวสแกนในตัว กรุณาเปิดผ่านแอป Google Chrome บน Android</span>';
       return;
     }
 
     localStorage.setItem("emp_name", emp);
     document.getElementById("start-btn").style.display = "none";
-    document.getElementById("status-msg").innerText = "กำลังขอสิทธิ์เปิดกล้อง...";
+    document.getElementById("status-msg").innerText = "กำลังเปิดกล้อง...";
 
-    html5QrcodeScanner = new Html5Qrcode("reader");
-    html5QrcodeScanner.start(
-      { facingMode: "environment" },
-      { fps: 10, qrbox: { width: 250, height: 150 } },
-      onScanSuccess
-    ).then(() => {
-      document.getElementById("status-msg").innerText = "ส่องกล้องไปที่ Barcode ประจำสถานี...";
-    }).catch(err => {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" }
+      });
+      
+      const video = document.getElementById("video");
+      video.srcObject = stream;
+      document.getElementById("video-box").style.display = "block";
+      document.getElementById("status-msg").innerText = "ส่องเส้นสีแดงไปที่ Barcode หรือ QR Code ประจำสถานี...";
+      
+      scanning = true;
+      detectBarcode(video);
+    } catch (err) {
       document.getElementById("status-msg").innerHTML = 
-        `<span style="color:red;">❌ เปิดกล้องไม่ได้: ${err}<br>กรุณากดอนุญาต (Allow) การใช้กล้องที่แถบด้านบน</span>`;
+        `<span style="color:red;">❌ เปิดกล้องไม่ได้: ${err.message}<br>กรุณากดอนุญาต (Allow) การใช้กล้อง</span>`;
       document.getElementById("start-btn").style.display = "block";
-    });
+    }
   }
 
-  function onScanSuccess(decodedText) {
-    if (isProcessing) return;
-    isProcessing = true;
-    html5QrcodeScanner.stop().then(() => {
-      document.getElementById("reader").innerHTML = "";
+  async function detectBarcode(video) {
+    const barcodeDetector = new BarcodeDetector({
+      formats: ['qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8']
     });
 
+    const scanLoop = async () => {
+      if (!scanning) return;
+      try {
+        if (video.readyState === video.HAVE_ENOUGH_DATA) {
+          const barcodes = await barcodeDetector.detect(video);
+          if (barcodes.length > 0) {
+            scanning = false;
+            stopCamera();
+            handleScanResult(barcodes[0].rawValue);
+            return;
+          }
+        }
+      } catch (e) {}
+      requestAnimationFrame(scanLoop);
+    };
+    scanLoop();
+  }
+
+  function stopCamera() {
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+    }
+    document.getElementById("video-box").style.display = "none";
+  }
+
+  function handleScanResult(decodedText) {
     document.getElementById("status-msg").innerText = "กำลังดึงพิกัด GPS และบันทึกข้อมูล...";
 
     let parts = decodedText.split("|");
@@ -109,13 +142,11 @@
         `<span style="color:green;">✅ บันทึกสำเร็จ!<br>สถานี: ${station} (${status})</span>`;
       document.getElementById("start-btn").style.display = "block";
       document.getElementById("start-btn").innerText = "สแกนอีกครั้ง";
-      isProcessing = false;
     })
     .catch(err => {
       document.getElementById("status-msg").innerHTML = 
-        `<span style="color:red;">❌ เกิดข้อผิดพลาดในการส่งข้อมูลไปที่ Google Sheet</span>`;
+        `<span style="color:red;">❌ บันทึกไม่สำเร็จ กรุณาตรวจสอบลิงก์ SCRIPT_URL</span>`;
       document.getElementById("start-btn").style.display = "block";
-      isProcessing = false;
     });
   }
 </script>
